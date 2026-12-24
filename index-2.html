@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Workout</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Workout">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#E4E8EB" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14181C" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+
+<script>
+/* ------------------------------------------------------------------
+   FIREBASE SETUP
+   Leave as null to keep data on this phone only.
+   To sync, replace null with the config from
+   Firebase console > Project settings > Your apps, for example:
+
+   const FIREBASE_CONFIG = {
+     apiKey: "...",
+     authDomain: "...",
+     projectId: "...",
+     storageBucket: "...",
+     messagingSenderId: "...",
+     appId: "..."
+   };
+------------------------------------------------------------------- */
+const FIREBASE_CONFIG = null;
+const FIREBASE_VERSION = "13.5.1";
+</script>
+
+<style>
+:root{
+  --ground:#E4E8EB; --surface:#FFFFFF; --ink:#1A1F25; --ink2:#56616C; --line:#D0D6DB;
+  --rubber:#262C33; --rubber-ring:#4A535D; --blue:#1557B8; --on-blue:#FFFFFF;
+  --green:#1B7440; --green-ring:#5FA67D; --red:#B3262B; --amber-bg:#FBE9B4; --amber-ink:#4A3700;
+  --num:"DIN Alternate","Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;
+  --text:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --ground:#14181C; --surface:#1F252B; --ink:#EFF2F4; --ink2:#A5B0BA; --line:#353E47;
+  --rubber:#3A434D; --rubber-ring:#66727E; --blue:#78A9F7; --on-blue:#0C1A2E;
+  --green:#23824A; --green-ring:#6FBE90; --red:#FF8A86; --amber-bg:#40340F; --amber-ink:#F8DE94;
+  color-scheme:dark;
+}}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{font:17px/1.4 var(--text);color:var(--ink);background:var(--ground);min-height:100dvh;
+  -webkit-tap-highlight-color:transparent;overscroll-behavior-y:none}
+button,input,select{font:inherit;color:inherit;touch-action:manipulation}
+button{cursor:pointer;background:none;border:0;padding:0;text-align:inherit}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;max-width:640px;margin:auto;
+  padding:calc(env(safe-area-inset-top) + 18px) 18px 14px}
+h1{font:700 36px/1.05 var(--num)}
+.sub{color:var(--ink2);font-size:16px}
+.sync{flex:none;min-height:44px;padding:0 0 0 12px;color:var(--blue);font-size:15px;font-weight:600}
+main{max-width:640px;margin:auto;padding-bottom:calc(env(safe-area-inset-bottom) + 96px)}
+.pad{padding:0 18px}
+
+/* the board: one continuous sheet, ruled rows */
+.board{background:var(--surface);border-block:1px solid var(--line);list-style:none;padding:0}
+.board>li+li{border-top:1px solid var(--line)}
+@media(min-width:660px){.board{border:1px solid var(--line);border-radius:12px;overflow:hidden}}
+
+/* weight plate */
+.plate{flex:none;position:relative;width:74px;height:74px;border-radius:50%;background:var(--rubber);color:#fff;
+  display:grid;place-content:center;text-align:center;font:700 25px/1 var(--num);
+  box-shadow:inset 0 0 0 5px var(--rubber),inset 0 0 0 6.5px var(--rubber-ring);transition:background .25s,box-shadow .25s}
+.plate small{display:block;font:600 12px/1.1 var(--text);margin-top:2px;opacity:.85}
+.plate.long{font-size:20px}
+.plate.done{background:var(--green);box-shadow:inset 0 0 0 5px var(--green),inset 0 0 0 6.5px var(--green-ring)}
+.plate.off{opacity:.45}
+.tick{position:absolute;right:-5px;bottom:-3px;width:28px;height:28px;border-radius:50%;background:var(--surface);
+  color:var(--green);display:grid;place-items:center}
+@media (prefers-color-scheme:dark){.tick{color:var(--green-ring)}}
+.tick svg{width:24px;height:24px}
+
+.row{display:flex;align-items:center;gap:16px;padding:14px 18px;width:100%}
+.row .body{flex:1;min-width:0}
+.name{font-weight:650;font-size:18px;line-height:1.25;overflow-wrap:anywhere}
+.meta{color:var(--ink2);font-size:16px}
+.plan{font:700 20px/1.3 var(--num)}
+.start{display:inline-block;background:var(--amber-bg);color:var(--amber-ink);font-size:14px;font-weight:600;padding:2px 8px;border-radius:4px;margin-bottom:4px}
+.pick{flex:none;width:104px;text-align:center}
+.pick label{display:block;font-size:13px;color:var(--ink2);margin-bottom:3px}
+.pick select{appearance:none;-webkit-appearance:none;width:100%;height:48px;border:1.5px solid var(--ink2);border-radius:8px;text-align:center;text-align-last:center;
+  font:700 19px var(--num);padding:0 24px 0 8px;
+  background:var(--ground) no-repeat right 9px center/12px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%237B8690' stroke-width='2'/%3E%3C/svg%3E")}
+.under{padding:0 18px 12px 108px;margin-top:-6px;font-size:15px;color:var(--ink2)}
+.under b{color:var(--ink)}
+.check{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-size:16px}
+.check input{width:22px;height:22px;accent-color:var(--blue);flex:none}
+
+.btn{display:block;width:100%;min-height:54px;padding:12px 16px;border-radius:10px;font-weight:650;text-align:center;border:1.5px solid var(--blue);color:var(--blue)}
+.btn.main{background:var(--blue);color:var(--on-blue)}
+.btn.danger{border-color:transparent;color:var(--red)}
+.btn:active{opacity:.75}
+.btn+.btn{margin-top:10px}
+.add{display:flex;align-items:center;justify-content:center;gap:12px;min-height:72px;font-size:19px;margin-bottom:18px}
+.add svg{width:30px;height:30px}
+.note{background:var(--amber-bg);color:var(--amber-ink);padding:14px 18px;margin-bottom:16px}
+.note div{display:flex;gap:22px;margin-top:4px}
+.note button{font-weight:650;text-decoration:underline;text-underline-offset:3px;min-height:44px}
+.empty{padding:32px 18px;background:var(--surface);border-block:1px solid var(--line)}
+.empty h2,.lead h2{font:700 25px/1.15 var(--num);margin-bottom:6px}
+.empty p{color:var(--ink2);margin-bottom:18px}
+
+.day{display:flex;gap:16px;width:100%;padding:15px 18px;align-items:baseline;min-height:62px}
+.day .d{flex:none;width:120px;font:700 21px/1.2 var(--num)}
+.day.now .d{color:var(--blue)}
+.day .d small{display:block;font:600 13px var(--text)}
+.day .w{flex:1;min-width:0;overflow-wrap:anywhere}
+.day .w.none,.day i{color:var(--ink2);font-style:normal}
+.day i{color:var(--blue);font-weight:650}
+
+.lead{background:var(--surface);border-block:1px solid var(--line);padding:18px;margin-bottom:18px}
+.lead p{color:var(--ink2)}
+.chart{padding:18px 18px 10px}
+.chart .top{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.chart .now{font:700 24px/1.1 var(--num);white-space:nowrap}
+.chart .read{color:var(--ink2);font-size:15px;min-height:22px}
+.chart svg{display:block;width:100%;height:150px;touch-action:pan-y;margin-top:6px}
+.chart text{fill:var(--ink2);font:12px var(--text)}
+details{font-size:15px;color:var(--ink2)}
+summary{min-height:44px;display:flex;align-items:center;color:var(--blue);font-weight:600;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+table{width:100%;border-collapse:collapse;margin-bottom:12px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:7px 0;border-top:1px solid var(--line)}
+td:nth-child(n+2),th:nth-child(n+2){text-align:right}
+
+nav{position:fixed;inset:auto 0 0;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:2}
+nav div{display:flex;max-width:640px;margin:auto}
+nav button{flex:1;min-height:58px;display:grid;justify-items:center;align-content:center;gap:2px;font-size:12px;font-weight:600;color:var(--ink2)}
+nav svg{width:26px;height:26px}
+nav [aria-selected=true]{color:var(--blue)}
+.ic{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+dialog{border:0;color:var(--ink);background:var(--surface);width:100%;max-width:640px;margin:auto auto 0;border-radius:16px 16px 0 0;
+  max-height:calc(100dvh - env(safe-area-inset-top) - 24px);overflow:auto;padding:0 18px calc(env(safe-area-inset-bottom) + 18px);overscroll-behavior:contain}
+dialog::backdrop{background:rgb(10 14 18/.5)}
+@media (prefers-reduced-motion:no-preference){dialog[open]{animation:up .22s ease-out}@keyframes up{from{transform:translateY(40px);opacity:.3}}}
+.bar{position:sticky;top:0;background:var(--surface);display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0 8px;z-index:1}
+.bar h2{font:700 25px/1.15 var(--num)}
+.bar button{flex:none;white-space:nowrap;min-height:44px;padding-left:12px;color:var(--blue);font-weight:650}
+.f{margin-bottom:18px}
+.f>label:not(.check),.f>span,legend{padding:0;display:block;font-weight:600;margin-bottom:6px;font-size:16px}
+.f small{display:block;color:var(--ink2);font-size:14px;margin-top:5px}
+.f input:not([type=checkbox]):not([type=radio]){width:100%;height:50px;border:1.5px solid var(--ink2);border-radius:8px;background:var(--ground);padding:0 12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+fieldset{border:0;padding:0;min-width:0}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);border:1.5px solid var(--ink2);border-radius:8px;overflow:hidden}
+.seg label{position:relative;min-height:48px;display:grid;place-items:center;font-weight:600;font-size:16px}
+.seg label+label{border-left:1.5px solid var(--ink2)}
+.seg input{position:absolute;opacity:0;inset:0;width:100%;height:100%}
+.seg label:has(:checked){background:var(--blue);color:var(--on-blue)}
+.seg label:has(:focus-visible){outline:3px solid var(--blue);outline-offset:-5px}
+.step{display:grid;grid-template-columns:56px 1fr 56px;border:1.5px solid var(--ink2);border-radius:8px;overflow:hidden}
+.step button{height:47px;font-size:26px;line-height:1;text-align:center;color:var(--blue)}
+.step output{display:grid;place-items:center;font:700 22px var(--num);border-inline:1.5px solid var(--ink2)}
+.reps{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:10px}
+.reps input{font-size:17px;color:var(--ink);margin-top:3px}
+.reps label{font-size:14px;color:var(--ink2)}
+.err{color:var(--red);font-weight:600;margin-bottom:12px}
+.opts{list-style:none;padding:0;margin-bottom:16px}
+.opts li{border-top:1px solid var(--line)}
+.opts label{display:flex;align-items:center;gap:14px;min-height:54px;padding:8px 0}
+.opts input{width:24px;height:24px;accent-color:var(--blue);flex:none}
+.opts .grp{font-weight:650}
+.opts small{display:block;color:var(--ink2);font-size:14px;font-weight:400}
+.p{margin-bottom:16px;color:var(--ink2)}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 76px);transform:translateX(-50%);background:var(--ink);color:var(--ground);
+  padding:12px 18px;border-radius:8px;font-weight:600;font-size:16px;width:max-content;max-width:88vw;z-index:5}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div><h1 id="title"></h1><p class="sub" id="sub"></p></div><button class="sync" id="sync" data-act="account"></button></header>
+<main id="view"></main>
+<nav aria-label="Sections"><div role="tablist" id="tabs"></div></nav>
+<dialog id="sheet"></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script type="module">
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const num = w => String(+(+w).toFixed(2));
+const kg = w => num(w) + ' kg';
+const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+const CAT = {upper:'Upper body', lower:'Lower body', both:'Upper and lower body'};
+const GROUPS = {all:'All Exercises', upper:'All Upper Body Exercises', lower:'All Lower Body Exercises', both:'All Exercises That Work Both'};
+const pad = n => String(n).padStart(2,'0');
+const dkey = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const kdate = k => { const [y,m,d] = k.split('-').map(Number); return new Date(y, m-1, d, 12); };
+const wday = k => (kdate(k).getDay()+6) % 7;
+const nice = (k,o={day:'numeric',month:'short'}) => kdate(k).toLocaleDateString('en-GB', o);
+const icon = p => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const TICK = icon('<circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M7.5 12.5l3 3 6-6.5" stroke="var(--surface)" stroke-width="2.4"/>');
+const planOf = reps => reps.every(r => r===reps[0]) ? `${reps.length} × ${reps[0]}` : reps.join(' / ');
+
+/* ---------- saved data ---------- */
+const KEY = 'workout.data.v1';               // own name, so it never clashes with other apps on the same address
+const blank = () => ({owner:null, exercises:{}, schedule:{}, sessions:{}, drafts:{}, dirty:{}});
+let S = blank();
+try { S = {...S, ...JSON.parse(localStorage.getItem(KEY) || '{}')}; } catch {}
+function store(){
+  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  catch { toast('This phone could not save. Free up some storage.'); }
+}
+let stamp = Date.now();
+function touch(...keys){                     // save locally and queue for Firebase
+  if (S.owner) for (const k of keys) S.dirty[k] = ++stamp;
+  store(); push();
+}
+navigator.storage?.persist?.().catch(()=>{});
+
+/* ---------- rules ---------- */
+const nOf = ex => ex.reps[ex.reps.length-1];
+const outcome = (reps,n) => reps>=n ? 1 : reps*10>=n*6 ? 0 : -1;       // max reps: up. 60% or more: same. Under 60%: down.
+const nextWeight = (w,inc,reps,n) => +Math.max(0, w + outcome(reps,n)*inc).toFixed(3);
+const exList = () => Object.values(S.exercises).sort((a,b) => a.made-b.made);
+const inGroup = (ex,g) => g==='all' || ex.cat===g;
+function forDay(d){
+  const items = S.schedule[d] || [];
+  return exList().filter(ex => items.some(i => i.startsWith('g:') ? inGroup(ex,i.slice(2)) : i===ex.id));
+}
+function today(){                            // a workout started before midnight stays open until 4am
+  const now = new Date(), k = dkey(now);
+  if (now.getHours()<4){
+    const y = new Date(now); y.setDate(y.getDate()-1);
+    const yk = dkey(y);
+    if (hasResults(yk) && !S.sessions[yk]) return yk;
+  }
+  return k;
+}
+const hasResults = k => !!S.drafts[k] && Object.keys(S.drafts[k].r).length>0;
+const draft = k => S.drafts[k] || {r:{}, x:{}};
+const resultsFor = id => Object.values(S.sessions).sort((a,b)=>a.id<b.id?-1:1)
+  .flatMap(s => s.entries.filter(e => e.ex===id && e.reps).map(e => ({...e, date:s.id})));
+function hardest(list){                      // fewest recent increases, then fewest final-set reps
+  const scored = list.map(ex => {
+    const r = resultsFor(ex.id).slice(-8);
+    if (r.length<3) return null;
+    return {ex, count:r.length, ups:r.filter(e=>outcome(e.reps,e.n)>0).length,
+      score:r.reduce((t,e)=>t+outcome(e.reps,e.n),0)/r.length, ratio:r.reduce((t,e)=>t+e.reps/e.n,0)/r.length};
+  }).filter(Boolean);
+  if (scored.length<2) return null;
+  return scored.sort((a,b) => a.score-b.score || a.ratio-b.ratio)[0];
+}
+
+function submit(k){
+  const live = k===today(), dr = draft(k);
+  const later = id => Object.values(S.sessions).some(s => s.id>k && s.entries.some(e => e.ex===id && e.reps));
+  const list = live ? forDay(wday(k)) : exList().filter(ex => dr.r[ex.id] || dr.x[ex.id]);
+  const keys = [];
+  const entries = list.map(ex => {
+    const r = dr.r[ex.id];
+    const w = live || !r ? ex.weight : r.w, n = live || !r ? nOf(ex) : r.n;
+    if (!r) return {ex:ex.id, name:ex.name, w, skip:true};
+    const next = nextWeight(w, ex.inc, r.reps, n);
+    if (!later(ex.id) && ex.weight!==next){ ex.weight = next; keys.push('exercises/'+ex.id); }
+    return {ex:ex.id, name:ex.name, w, reps:r.reps, n, plan:planOf(ex.reps), next};
+  });
+  S.sessions[k] = {id:k, at:Date.now(), entries};
+  delete S.drafts[k];
+  touch(...keys, 'sessions/'+k, 'drafts/'+k);
+  render(); scrollTo(0,0); toast('Workout submitted');
+}
+function undo(k){
+  const s = S.sessions[k], d = {r:{},x:{}}, keys = [];
+  for (const e of s.entries){
+    const ex = S.exercises[e.ex]; if (!ex) continue;
+    if (e.skip) { d.x[e.ex] = true; continue; }
+    d.r[e.ex] = {reps:e.reps, w:e.w, n:e.n};
+    if (ex.weight===e.next && ex.weight!==e.w){ ex.weight = e.w; keys.push('exercises/'+e.ex); }
+  }
+  delete S.sessions[k]; S.drafts[k] = d;
+  touch(...keys, 'sessions/'+k, 'drafts/'+k); render();
+}
+
+/* ---------- screens ---------- */
+const TABS = {
+  today:['Today', '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/>'],
+  exercises:['Exercises', '<path d="M8 12h8M5 7v10M8 5.5v13M16 5.5v13M19 7v10M2.5 10.5v3M21.5 10.5v3"/>'],
+  schedule:['Schedule', '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 2.8v4M16 2.8v4"/>'],
+  data:['Data', '<path d="M3.5 3.5v17h17"/><path d="M7.5 15.5l4-5 3 2.5 5-6.5"/>']
+};
+let tab = 'today', shownDay = today();
+const plate = (w,cls='',done=false) => `<span class="plate ${cls} ${done?'done':''} ${num(w).length>4?'long':''}">${num(w)}<small>kg</small>${done?`<span class="tick">${TICK}</span>`:''}</span>`;
+const change = (a,b) => b>a ? `up ${kg(b-a)}` : b<a ? `down ${kg(a-b)}` : 'no change';
+
+const VIEWS = {
+  today(){
+    const k = shownDay = today(), list = forDay(wday(k)), d = draft(k), done = S.sessions[k];
+    const old = Object.keys(S.drafts).filter(x => x<k && hasResults(x) && !S.sessions[x]).sort()[0];
+    let h = old ? `<div class="note">Your workout from ${nice(old,{weekday:'long',day:'numeric',month:'long'})} was never submitted.
+      <div><button data-act="submitOld" data-id="${old}">Submit it now</button><button data-act="dropOld" data-id="${old}">Discard it</button></div></div>` : '';
+    const sub = nice(k,{weekday:'long',day:'numeric',month:'long'});
+    if (done){
+      h += `<ul class="board">${done.entries.map(e => `<li class="row">${plate(e.w, e.skip?'off':'', !e.skip)}<div class="body"><div class="name">${esc(e.name)}</div>
+        <div class="meta">${e.skip ? `Incomplete. Next time ${kg(e.w)}` : `${e.reps} of ${e.n} on the final set`}</div>
+        ${e.skip ? '' : `<div class="meta">Next time <b style="color:var(--ink)">${kg(e.next)}</b>, ${change(e.w,e.next)}</div>`}</div></li>`).join('')}</ul>
+        <div class="pad" style="padding-top:18px"><button class="btn" data-act="undo" data-id="${k}">Undo and edit this workout</button></div>`;
+      return ['Workout complete', sub, h];
+    }
+    if (!list.length){
+      const any = exList().length;
+      h += `<div class="empty"><h2>${any ? 'Nothing scheduled today' : 'Add your first exercise'}</h2>
+        <p>${any ? `Choose which exercises to do on ${DAYS[wday(k)]}s in the Schedule tab.` : 'Set up your exercises, then choose which days to do them on.'}</p>
+        <button class="btn main" data-act="tab" data-id="${any?'schedule':'exercises'}">${any?'Open Schedule':'Open Exercises'}</button></div>`;
+      return ['Today', sub, h];
+    }
+    const hard = hardest(list);
+    const count = list.filter(ex => d.r[ex.id]).length;
+    h += `<ul class="board">${list.map(ex => {
+      const n = nOf(ex), r = d.r[ex.id], off = d.x[ex.id] && !r, id = esc(ex.id);
+      const reps = r ? Math.min(r.reps,n) : 0, nx = r && nextWeight(ex.weight, ex.inc, reps, n);
+      return `<li><div class="row">${plate(ex.weight, off?'off':'', !!r)}
+        <div class="body">${hard?.ex.id===ex.id && hard.score<1 ? '<span class="start">Start with this</span>' : ''}
+          <div class="name">${esc(ex.name)}</div><div class="plan">${planOf(ex.reps)}</div></div>
+        <div class="pick"><label for="r-${id}">Final set</label><select id="r-${id}" data-ch="reps" data-id="${id}" aria-label="${esc(ex.name)}, reps in final set">
+          <option value="">Reps</option>${Array.from({length:n},(_,i)=>`<option value="${i+1}" ${reps===i+1?'selected':''}>${i+1}</option>`).join('')}</select></div></div>
+        <div class="under">${r ? `Next time <b>${kg(nx)}</b>, ${change(ex.weight,nx)}`
+          : `<label class="check"><input type="checkbox" id="x-${id}" data-ch="skip" data-id="${id}" ${off?'checked':''}>Mark as incomplete</label>`}</div></li>`;
+    }).join('')}</ul>
+    <div class="pad" style="padding-top:18px"><button class="btn main" data-act="submit">Complete Workout and Submit Data</button></div>`;
+    return ['Today', `${sub}, ${count} of ${list.length} done`, h];
+  },
+
+  exercises(){
+    const list = exList();
+    return ['Exercises', list.length ? `${list.length} saved` : 'None yet', `<div class="pad"><button class="btn main add" data-act="edit" aria-label="Add a new exercise">${icon('<path d="M12 4v16M4 12h16" stroke-width="3"/>')}</button></div>
+      ${list.length ? `<ul class="board">${list.map(ex => `<li><button class="row" data-act="edit" data-id="${esc(ex.id)}">${plate(ex.weight)}
+        <span class="body"><span class="name" style="display:block">${esc(ex.name)}</span><span class="plan">${planOf(ex.reps)}</span>
+        <span class="meta" style="display:block">${CAT[ex.cat]}, ${kg(ex.inc)} steps</span></span></button></li>`).join('')}</ul>`
+      : `<div class="empty"><h2>Your exercises will live here</h2><p style="margin:0">Tap the plus button to add one with its starting weight, sets and reps.</p></div>`}`];
+  },
+
+  schedule(){
+    const now = wday(today());
+    return ['Schedule', 'Tap a day to choose its exercises', `<ul class="board">${DAYS.map((d,i) => {
+      const items = (S.schedule[i]||[]).filter(x => x.startsWith('g:') || S.exercises[x]);
+      const names = items.filter(x=>x.startsWith('g:')).map(x=>GROUPS[x.slice(2)])
+        .concat(exList().filter(ex => items.includes(ex.id) && !items.some(g => g.startsWith('g:') && inGroup(ex,g.slice(2)))).map(ex=>ex.name));
+      return `<li><button class="day ${i===now?'now':''}" data-act="day" data-id="${i}"><span class="d">${d}${i===now?'<small>Today</small>':''}</span>
+        <span class="w ${names.length?'':'none'}">${names.length ? names.map(esc).join('<br>') : 'Rest day'}</span><i>Edit</i></button></li>`;
+    }).join('')}</ul>`];
+  },
+
+  data(){
+    const ids = [...new Set(Object.values(S.sessions).flatMap(s => s.entries.filter(e=>e.reps).map(e=>e.ex)))];
+    if (!ids.length) return ['Data', 'No workouts yet', `<div class="empty"><h2>Your progress starts with one workout</h2><p style="margin:0">Submit a workout in the Today tab and each exercise gets its own weight graph here.</p></div>`];
+    const order = exList().map(e=>e.id);
+    ids.sort((a,b) => (order.indexOf(a)+1||1e9) - (order.indexOf(b)+1||1e9));
+    const t = today(); let when = null;                                  // the next workout coming up
+    for (let i = S.sessions[t]?1:0; i<8 && !when; i++){
+      const d = (wday(t)+i)%7, l = forDay(d);
+      if (l.length) when = {list:l, label:i===0?'today':i===1?'tomorrow':'on '+DAYS[d]};
+    }
+    const h = hardest(when ? when.list : exList()), c = Object.keys(S.sessions).length;
+    const lead = !h ? `<h2>Which exercise to start with</h2><p>This needs at least three results each for two exercises${when?' in your next workout':''}. Keep submitting workouts and a suggestion will appear.</p>`
+      : h.score>=1 ? `<h2>Everything is going up</h2><p>Every exercise has gone up each time recently, so start with whichever you like.</p>`
+      : `<h2>Start with ${esc(h.ex.name)}${when?' '+when.label:''}</h2><p>It’s your hardest one to progress: the weight went up after ${h.ups} of the last ${h.count} workouts, and you averaged ${Math.round(h.ratio*100)}% of the final-set reps. Do it first, while you’re fresh.</p>`;
+    return ['Data', `${c} workout${c===1?'':'s'} submitted`, `<section class="lead">${lead}</section><ul class="board">${ids.map(chart).join('')}</ul>`];
+  }
+};
+
+/* ---------- graphs ---------- */
+let charts = {};
+function chart(id){
+  const r = resultsFor(id), ex = S.exercises[id], last = r[r.length-1];
+  const W = Math.min(innerWidth,640)-36, H = 150, L = 38, R = 12, T = 12, B = 24;
+  const ws = r.map(e=>e.w); let lo = Math.min(...ws), hi = Math.max(...ws);
+  const raw = Math.max((hi-lo)/2, ex?.inc || 2.5, .5), p = 10**Math.floor(Math.log10(raw));
+  const st = [1,2,2.5,5,10].map(m=>m*p).find(m=>m>=raw-1e-9);
+  lo = Math.floor(lo/st)*st; hi = Math.ceil(hi/st)*st; if (hi===lo){ hi += st; lo = Math.max(0,lo-st); }
+  const t = r.map(e=>+kdate(e.date)), t0 = t[0], t1 = t[t.length-1];
+  const x = v => t1===t0 ? (L+W-R)/2 : L+6+(v-t0)/(t1-t0)*(W-R-L-12), y = v => H-B-(v-lo)/(hi-lo)*(H-B-T);
+  const pts = r.map((e,i)=>[x(t[i]),y(e.w)]);
+  const ticks = []; for (let v=lo; v<=hi+1e-6; v+=st) ticks.push(v);
+  const diff = +(last.w-r[0].w).toFixed(2);
+  const read = r.length<2 ? `First result on ${nice(r[0].date)}` : `${diff>0?'Up '+kg(diff):diff<0?'Down '+kg(-diff):'No change'} since ${nice(r[0].date)}`;
+  charts[id] = {r, pts, read};
+  return `<li class="chart"><div class="top"><span class="name">${esc(ex?ex.name:last.name+' (deleted)')}</span><span class="now">${kg(last.w)}</span></div>
+    <div class="read" aria-live="off">${read}</div>
+    <svg viewBox="0 0 ${W} ${H}" data-chart="${esc(id)}" role="img" aria-label="Weight over time. ${read}">
+      ${ticks.map(v=>`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end">${num(v)}</text>`).join('')}
+      ${t1===t0 ? `<text x="${pts[0][0]}" y="${H-5}" text-anchor="middle">${nice(r[0].date)}</text>`
+        : `<text x="${L}" y="${H-5}">${nice(r[0].date)}</text><text x="${W-R}" y="${H-5}" text-anchor="end">${nice(last.date)}</text>`}
+      <line class="hair" y1="${T}" y2="${H-B}" stroke="var(--ink2)" visibility="hidden"/>
+      <polyline points="${pts.map(q=>q.map(v=>v.toFixed(1)).join()).join(' ')}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+      ${pts.map((q,i)=> r.length<=16 || i===pts.length-1 ? `<circle cx="${q[0]}" cy="${q[1]}" r="4.5" fill="var(--blue)" stroke="var(--surface)" stroke-width="2"/>`:'').join('')}
+      <circle class="dot" r="6.5" fill="var(--blue)" stroke="var(--surface)" stroke-width="2" visibility="hidden"/>
+    </svg>
+    <details><summary>All results</summary><table><tr><th>Date</th><th>Weight</th><th>Final set</th></tr>
+      ${r.slice().reverse().map(e=>`<tr><td>${nice(e.date,{day:'numeric',month:'short',year:'numeric'})}</td><td>${kg(e.w)}</td><td>${e.reps} of ${e.n}</td></tr>`).join('')}</table></details></li>`;
+}
+function probe(ev){
+  const svg = ev.target.closest?.('[data-chart]'); if (!svg) return;
+  const c = charts[svg.dataset.chart], b = svg.getBoundingClientRect(), px = (ev.clientX-b.left)/b.width*svg.viewBox.baseVal.width;
+  let i = 0; c.pts.forEach((q,j)=>{ if (Math.abs(q[0]-px)<=Math.abs(c.pts[i][0]-px)) i=j; });
+  const [x,y] = c.pts[i], e = c.r[i], hair = svg.querySelector('.hair'), dot = svg.querySelector('.dot');
+  hair.setAttribute('x1',x); hair.setAttribute('x2',x); dot.setAttribute('cx',x); dot.setAttribute('cy',y);
+  hair.setAttribute('visibility','visible'); dot.setAttribute('visibility','visible');
+  svg.parentNode.querySelector('.read').textContent = `${nice(e.date)}: ${kg(e.w)}, ${e.reps} of ${e.n} on the final set`;
+}
+$('#view').addEventListener('pointerdown', probe);
+$('#view').addEventListener('pointermove', probe);
+
+/* ---------- drawing ---------- */
+function render(){
+  const focus = document.activeElement?.id;
+  const [title, sub, html] = VIEWS[tab]();
+  $('#title').textContent = title; $('#sub').textContent = sub; $('#view').innerHTML = html;
+  $('#tabs').innerHTML = Object.entries(TABS).map(([k,[n,p]]) => `<button role="tab" id="t-${k}" aria-selected="${k===tab}" data-act="tab" data-id="${k}">${icon(p)}${n}</button>`).join('');
+  if (focus) document.getElementById(focus)?.focus({preventScroll:true});
+  status();
+}
+let tt; function toast(m){ const t=$('#toast'); t.textContent=m; t.hidden=false; clearTimeout(tt); tt=setTimeout(()=>t.hidden=true,2800); }
+const sheet = $('#sheet');
+function open(title, html, close='Cancel'){
+  sheet.innerHTML = `<div class="bar"><h2>${title}</h2><button data-act="close">${close}</button></div>${html}`;
+  sheet.setAttribute('aria-label', title);
+  if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0;
+}
+const shut = () => sheet.close();
+sheet.addEventListener('click', e => { if (e.target===sheet) { const b = sheet.getBoundingClientRect(); if (e.clientY<b.top) shut(); } });
+function ask(title, text, yes, fn, danger){
+  open(title, `<p class="p">${text}</p><button class="btn ${danger?'danger':'main'}" data-act="yes" ${danger?'style="border-color:currentColor"':''}>${yes}</button>`, 'Go back');
+  confirmFn = fn;
+}
+let confirmFn;
+
+/* ---------- exercise form ---------- */
+let form;
+function editSheet(id){
+  const ex = S.exercises[id];
+  form = {id, reps: ex ? [...ex.reps] : [10,10,10], same: ex ? ex.reps.every(r=>r===ex.reps[0]) : true};
+  open(ex ? 'Edit exercise' : 'New exercise', `<form id="exform" novalidate>
+    <div class="f"><label for="fn">Name</label><input id="fn" autocomplete="off" autocapitalize="words" maxlength="60" value="${ex?esc(ex.name):''}"></div>
+    <fieldset class="f"><legend>Works</legend><div class="seg">${[['upper','Upper'],['lower','Lower'],['both','Both']].map(([v,l])=>
+      `<label><input type="radio" name="cat" value="${v}" ${(ex?.cat||'upper')===v?'checked':''}>${l}</label>`).join('')}</div></fieldset>
+    <div class="two"><div class="f"><label for="fw">${ex?'Current':'Starting'} weight (kg)</label><input id="fw" inputmode="decimal" autocomplete="off" value="${ex?num(ex.weight):''}"></div>
+    <div class="f"><label for="fi">Increment (kg)</label><input id="fi" inputmode="decimal" autocomplete="off" value="${ex?num(ex.inc):'2.5'}"></div></div>
+    <div class="f"><span>Sets</span><div class="step"><button type="button" data-act="sets" data-id="-1" aria-label="One set fewer">−</button><output id="fs"></output><button type="button" data-act="sets" data-id="1" aria-label="One set more">+</button></div></div>
+    <div class="f"><span>Reps</span><label class="check" style="font-weight:400"><input type="checkbox" id="same" data-ch="same" ${form.same?'checked':''}>Same reps for every set</label><div class="reps" id="reps"></div>
+      <small>The weight goes up when you hit every rep of the final set.</small></div>
+    <p class="err" id="ferr" role="alert" hidden></p>
+    <button class="btn main" type="submit">Save exercise</button>
+    ${ex?`<button type="button" class="btn danger" data-act="delete" data-id="${esc(id)}">Delete exercise</button>`:''}</form>`);
+  drawReps();
+}
+function drawReps(){
+  $('#fs').textContent = form.reps.length;
+  $('#reps').innerHTML = (form.same ? [form.reps[0]] : form.reps).map((r,i)=>`<label>${form.same?'Every set':'Set '+(i+1)}<input inputmode="numeric" data-rep="${i}" value="${r}"></label>`).join('');
+}
+sheet.addEventListener('input', e => {
+  if (e.target.dataset.rep===undefined) return;
+  const v = e.target.value.trim(); if (form.same) form.reps.fill(v); else form.reps[+e.target.dataset.rep] = v;
+});
+function saveExercise(){
+  const bad = (m,el) => { const p=$('#ferr'); p.textContent=m; p.hidden=false; el?.focus(); };
+  const dec = q => { const v=$(q).value.trim().replace(',','.'); return /^\d+(\.\d+)?$|^\.\d+$/.test(v) ? +(+v).toFixed(3) : NaN; };
+  const name = $('#fn').value.trim(), weight = dec('#fw'), inc = dec('#fi');
+  if (!name) return bad('Give the exercise a name.', $('#fn'));
+  if (exList().some(e => e.id!==form.id && e.name.toLowerCase()===name.toLowerCase())) return bad('You already have an exercise with that name.', $('#fn'));
+  if (!(weight>=0 && weight<1000)) return bad('Enter the weight in kg, for example 40. Use 0 for no added weight.', $('#fw'));
+  if (!(inc>=0 && inc<1000)) return bad('Enter the increment in kg, for example 2.5.', $('#fi'));
+  const reps = form.reps.map(Number);
+  if (reps.some(r => !(Number.isInteger(r) && r>=1 && r<=100))) return bad('Reps need to be whole numbers from 1 to 100.');
+  const old = S.exercises[form.id], id = form.id || 'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  S.exercises[id] = {id, name, cat:$('[name=cat]:checked').value, weight, inc, reps, made:old?old.made:Date.now()};
+  touch('exercises/'+id); shut(); render(); toast(old?'Exercise saved':'Exercise added');
+}
+
+/* ---------- schedule sheet ---------- */
+function daySheet(d){
+  const items = S.schedule[d] || [], list = exList();
+  const covered = ex => items.find(g => g.startsWith('g:') && inGroup(ex,g.slice(2)));
+  const row = (v,label,small,on,dis,grp) => `<li><label class="${grp?'grp':''}"><input type="checkbox" id="s-${esc(v)}" data-ch="sched" data-day="${d}" value="${esc(v)}" ${on?'checked':''} ${dis?'disabled':''}><span>${esc(label)}<small>${esc(small)}</small></span></label></li>`;
+  const focus = document.activeElement?.id, top = sheet.open ? sheet.scrollTop : 0;
+  open(DAYS[d], `<ul class="opts">${Object.entries(GROUPS).map(([g,l]) => { const c = list.filter(e=>inGroup(e,g)).length;
+      return row('g:'+g,l,c===1?'1 exercise':c+' exercises',items.includes('g:'+g),false,true); }).join('')}</ul>
+    ${list.length ? `<ul class="opts">${list.map(ex => { const c = covered(ex); return row(ex.id, ex.name, c?`Included in ${GROUPS[c.slice(2)]}`:CAT[ex.cat], c||items.includes(ex.id), !!c); }).join('')}</ul>`
+      : '<p class="p">Exercises you add in the Exercises tab will also be listed here one by one.</p>'}`, 'Done');
+  sheet.scrollTop = top; if (focus) document.getElementById(focus)?.focus({preventScroll:true});
+}
+
+/* ---------- account and backup ---------- */
+function accountSheet(){
+  const backup = `<div class="f"><span>Backup</span><button class="btn" data-act="export">Save a backup file</button><button class="btn" data-act="import">Restore from a backup</button></div>`;
+  if (!FIREBASE_CONFIG) return open('Saved data', `<p class="p">Your workouts are saved on this phone only. To keep a copy in Firebase, add your Firebase config near the top of index.html.</p>${backup}`, 'Done');
+  if (fb.user) return open('Account', `<p class="p">Signed in as ${esc(fb.user.email)}. ${Object.keys(S.dirty).length?'Some changes are still waiting to sync.':'Everything is synced.'}</p>${backup}<button class="btn danger" data-act="signout">Sign out</button>`, 'Done');
+  if (!fb.auth) return open('Account', `<p class="p">Firebase can’t be reached right now. Your workouts are safe on this phone and will sync when you’re back online.</p>${backup}`, 'Done');
+  open('Sign in', `<p class="p">Sign in to keep your workouts in Firebase. Anything already on this phone is copied to your account.</p>
+    <form id="login"><div class="f"><label for="em">Email</label><input id="em" type="email" autocomplete="username" autocapitalize="off" required></div>
+    <div class="f"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" minlength="6" required></div>
+    <p class="err" id="lerr" role="alert" hidden></p>
+    <button class="btn main" name="in">Sign in</button><button class="btn" name="up">Create account</button></form>
+    <button class="btn danger" style="color:var(--blue);margin-bottom:14px" data-act="reset">Email me a password reset</button>${backup}`);
+}
+async function exportData(){
+  const {owner,dirty,...data} = S;
+  const f = new File([JSON.stringify({app:'workout',version:1,...data},null,1)], `workout-backup-${dkey(new Date())}.json`, {type:'application/json'});
+  if (navigator.canShare?.({files:[f]})) { try { await navigator.share({files:[f]}); } catch {} return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click();
+}
+const allKeys = () => ['exercises','sessions','drafts'].flatMap(c => Object.keys(S[c]).map(i=>c+'/'+i)).concat('meta/schedule');
+function importData(){
+  const i = document.createElement('input'); i.type='file'; i.accept='.json,application/json';
+  i.onchange = async () => {
+    let d; try { d = JSON.parse(await i.files[0].text()); } catch {}
+    if (d?.app!=='workout' || !d.exercises || !d.sessions) return toast('That isn’t a workout backup file');
+    ask('Restore this backup?', `It has ${Object.keys(d.exercises).length} exercises and ${Object.keys(d.sessions).length} workouts, and replaces everything in the app now.`, 'Replace with backup', () => {
+      const before = allKeys();
+      S.exercises=d.exercises; S.schedule=d.schedule||{}; S.sessions=d.sessions; S.drafts=d.drafts||{};
+      touch(...new Set([...before, ...allKeys()])); render(); toast('Backup restored');
+    }, true);
+  };
+  i.click();
+}
+
+/* ---------- Firebase sync ----------
+   The phone always keeps its own copy. Changes are queued in S.dirty and
+   stay there until Firebase confirms them, so the app works with no signal. */
+const fb = {user:null, ready:false, subs:[], sent:{}};
+function status(){
+  const el = $('#sync');
+  el.textContent = !FIREBASE_CONFIG ? 'Backup' : fb.user ? (Object.keys(S.dirty).length ? 'Syncing' : 'Synced') : fb.auth && fb.known ? 'Sign in' : 'Offline';
+}
+async function connect(){
+  if (!FIREBASE_CONFIG || fb.auth || fb.busy) return;
+  fb.busy = true;
+  try {
+    const u = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-`;
+    const [a,b,c] = await Promise.all(['app','auth','firestore'].map(m => import(`${u}${m}.js`)));
+    fb.A = b; fb.F = c;
+    const app = a.initializeApp(FIREBASE_CONFIG);
+    fb.db = c.getFirestore(app); fb.auth = b.getAuth(app);
+    window.__fbHook?.(fb);
+    b.onAuthStateChanged(fb.auth, user => { fb.known = true; fb.user = user; link(); status(); });
+  } catch (e) { console.warn('Firebase not loaded', e); }
+  fb.busy = false; status();
+}
+const ref = k => fb.F.doc(fb.db, 'users', fb.user.uid, ...k.split('/'));
+async function link(){
+  fb.subs.forEach(f=>f()); fb.subs = []; fb.ready = false; fb.sent = {};
+  const user = fb.user; if (!user) return;
+  try {
+    if (S.owner!==user.uid){
+      const cloud = {};
+      for (const c of ['exercises','sessions','drafts','meta'])
+        (await fb.F.getDocsFromServer(fb.F.collection(fb.db,'users',user.uid,c))).forEach(d => cloud[c+'/'+d.id]=1);
+      if (fb.user!==user) return;
+      if (S.owner) S = blank();                                // a different account: start from its data
+      S.owner = user.uid; S.dirty = {};
+      for (const k of allKeys()) if (!cloud[k]) S.dirty[k] = ++stamp;
+      store();
+    }
+  } catch (e) { console.warn(e); toast(e.code==='permission-denied' ? 'Firebase refused access. Check the Firestore rules.' : 'Could not reach Firebase. Trying again later.'); fb.retry = true; return; }
+  fb.retry = false; fb.ready = true; push();
+  for (const c of ['exercises','sessions','drafts','meta'])
+    fb.subs.push(fb.F.onSnapshot(fb.F.collection(fb.db,'users',user.uid,c), {includeMetadataChanges:true}, snap => {
+      if (snap.metadata.fromCache) return;                      // wait for the real server copy
+      const before = JSON.stringify(c==='meta'?S.schedule:S[c]);
+      const got = {}; snap.forEach(d => got[d.id] = d.data());
+      if (c==='meta'){ if (!S.dirty['meta/schedule']) S.schedule = got.schedule?.days || {}; }
+      else {
+        for (const k in S.dirty) if (k.startsWith(c+'/')){ const i = k.slice(c.length+1); if (S[c][i]) got[i]=S[c][i]; else delete got[i]; }
+        S[c] = got;
+      }
+      if (JSON.stringify(c==='meta'?S.schedule:S[c])!==before){ store(); render(); }
+    }, e => { console.warn(e); toast('Sync stopped. Check the Firestore rules.'); }));
+}
+function push(){
+  if (fb.ready) for (const [k,v] of Object.entries(S.dirty)){
+    if (fb.sent[k]===v) continue;
+    fb.sent[k] = v;
+    const [c,i] = k.split('/'), val = c==='meta' ? {days:S.schedule} : S[c][i];
+    (val ? fb.F.setDoc(ref(k), JSON.parse(JSON.stringify(val))) : fb.F.deleteDoc(ref(k)))
+      .then(() => { if (S.dirty[k]===v){ delete S.dirty[k]; store(); } status(); })
+      .catch(e => { console.warn(e); if (fb.sent[k]===v) delete fb.sent[k]; toast('Firebase refused a change. Check the Firestore rules.'); });
+  }
+  status();
+}
+async function login(mode, btn){
+  const say = m => { const p=$('#lerr'); if (p){ p.textContent=m; p.hidden=false; } };
+  btn.disabled = true;
+  try {
+    await (mode==='up' ? fb.A.createUserWithEmailAndPassword : fb.A.signInWithEmailAndPassword)(fb.auth, $('#em').value.trim(), $('#pw').value);
+    shut(); toast(mode==='up'?'Account created':'Signed in');
+  } catch (e) { say(authError(e)); }
+  btn.disabled = false;
+}
+const authError = e => ({
+  'auth/invalid-credential':'That email and password don’t match an account.', 'auth/wrong-password':'That password is wrong.', 'auth/user-not-found':'There’s no account with that email.',
+  'auth/email-already-in-use':'That email already has an account. Tap Sign in instead.', 'auth/weak-password':'Use a password of at least 6 characters.', 'auth/invalid-email':'Check the email address.', 'auth/missing-email':'Enter your email first.',
+  'auth/network-request-failed':'No connection. Try again when you’re online.', 'auth/operation-not-allowed':'Turn on Email/Password sign-in in the Firebase console first.', 'auth/configuration-not-found':'Turn on Email/Password sign-in in the Firebase console first.',
+  'auth/too-many-requests':'Too many tries. Wait a few minutes and try again.'
+}[e.code] || 'Firebase said: '+(e.code||e.message));
+
+/* ---------- taps and changes ---------- */
+const ACT = {
+  tab(id){ tab=id; render(); scrollTo(0,0); },
+  close: shut, yes(){ shut(); confirmFn(); }, account: accountSheet, export: exportData, import: importData,
+  edit: editSheet, day: d => daySheet(+d),
+  sets(n){ n=+n; if (n>0 && form.reps.length<12) form.reps.push(form.reps[form.reps.length-1]); if (n<0 && form.reps.length>1) form.reps.pop(); drawReps(); },
+  delete(id){ ask(`Delete ${esc(S.exercises[id].name)}?`, 'It comes off your schedule and Today. Past results stay in the Data tab.', 'Delete exercise', () => {
+    delete S.exercises[id]; const keys=['exercises/'+id];
+    for (const d in S.schedule) if (S.schedule[d].includes(id)){ S.schedule[d]=S.schedule[d].filter(x=>x!==id); keys.push('meta/schedule'); }
+    touch(...keys); render(); toast('Exercise deleted'); }, true); },
+  submit(){
+    const k = shownDay; if (k!==today()) return render();
+    const d = draft(k), miss = forDay(wday(k)).filter(ex => !d.r[ex.id] && !d.x[ex.id]);
+    if (!miss.length) return submit(k);
+    ask('Some reps are missing', `No final-set reps for ${miss.map(e=>`<b>${esc(e.name)}</b>`).join(', ')}. Submitting now marks ${miss.length===1?'it':'them'} as incomplete and keeps the same weight.`, 'Submit anyway', () => submit(k));
+  },
+  undo, submitOld: submit,
+  dropOld(k){ ask('Discard this workout?', 'The reps you entered that day will be lost.', 'Discard workout', () => { delete S.drafts[k]; touch('drafts/'+k); render(); }, true); },
+  async signout(){ await fb.A.signOut(fb.auth); shut(); toast('Signed out. This phone keeps its copy.'); },
+  async reset(){ const p=$('#lerr'); try { await fb.A.sendPasswordResetEmail(fb.auth, $('#em').value.trim()); toast('If that account exists, a reset email is on its way'); } catch(e){ p.textContent=authError(e); p.hidden=false; } }
+};
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) ACT[b.dataset.act](b.dataset.id); });
+document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id==='exform') saveExercise(); if (e.target.id==='login') login(e.submitter?.name==='up'?'up':'in', e.submitter||{}); });
+document.addEventListener('change', e => {
+  const el = e.target, id = el.dataset.id;
+  switch (el.dataset.ch){
+    case 'reps': case 'skip': {
+      if (shownDay!==today()) return render();
+      const d = S.drafts[shownDay] ||= {r:{},x:{}}, ex = S.exercises[id];
+      if (el.dataset.ch==='skip'){ if (el.checked) d.x[id]=true; else delete d.x[id]; }
+      else if (el.value){ d.r[id] = {reps:+el.value, w:ex.weight, n:nOf(ex)}; delete d.x[id]; }
+      else delete d.r[id];
+      touch('drafts/'+shownDay); return render();
+    }
+    case 'same': form.same = el.checked; if (form.same) form.reps.fill(form.reps[0]); return drawReps();
+    case 'sched': {
+      const d = +el.dataset.day, set = new Set(S.schedule[d]||[]);
+      el.checked ? set.add(el.value) : set.delete(el.value);
+      S.schedule[d] = [...set]; touch('meta/schedule'); render(); return daySheet(d);
+    }
+  }
+});
+let lastW = innerWidth;
+addEventListener('resize', () => { if (innerWidth!==lastW){ lastW=innerWidth; if (tab==='data') render(); } });
+const wake = () => { if (shownDay!==today()) render(); connect(); if (fb.retry && fb.user) link(); else push(); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+addEventListener('online', wake); setInterval(() => { if (shownDay!==today()) render(); }, 60000);
+
+render(); connect();
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
